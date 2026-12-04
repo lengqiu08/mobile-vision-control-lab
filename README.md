@@ -35,7 +35,6 @@
 | **A** 通道基准 | `lvc/bench.py` `lvc/bridge.py` | 抓屏/注入的真实延迟与粒度 | 是 |
 | **B** 控制算法 | `lvc/control.py` `lvc/sim.py` | 给定延迟下控制律是否稳定、残差多大 | 否 |
 | **C** 闭环验证 | `lvc/loop.py` `lvc/range.py` `web/range.html` | 三段拼起来能不能命中 | 否（合成）/ 是（真机） |
-| **E** 音游打歌 | `rhythm/` | 离散事件怎么对上时间轴（下落式 4K/7K） | 否（合成）/ 是（真机） |
 
 ```
 lvc/
@@ -47,14 +46,6 @@ lvc/
 ├── loop.py       看→算→动→再看
 ├── bridge.py     通道抽象：synthetic / bridge(HTTP) / adb
 └── bench.py      延迟基准与统计（p50 / p95，不报均值）
-
-rhythm/           下落式音游（Malody 一类）—— 离散时序，不是 PID
-├── chart.py      谱面模型与确定性生成器
-├── render.py     渲染：音符下沿压线 = 该按的时刻
-├── detect.py     逐 lane 切竖直亮段，输出下沿 y
-├── track.py      跨帧关联 + 下落速度自动标定
-├── sched.py      判定窗口与调度（lead = 实测延迟）
-└── sim.py        全链路仿真：渲染→检测→跟踪→调度→判定
 ```
 
 ## 快速开始
@@ -63,10 +54,9 @@ rhythm/           下落式音游（Malody 一类）—— 离散时序，不是
 git clone https://github.com/lengqiu08/mobile-vision-control-lab
 cd mobile-vision-control-lab
 
-python -m unittest discover -s tests -t .    # 30 个测试，零依赖
+python -m unittest discover -s tests -t .    # 17 个测试，零依赖
 python scripts/run_sim.py                    # 延迟 / 帧率 / 增益 全部表格
 python scripts/demo_loop.py --steps 240      # 闭环，直接出命中率
-python scripts/demo_rhythm.py                # 音游：延迟 / 抖动 / 帧率 评级表
 ```
 
 不用装任何东西。想要 YOLO：
@@ -104,19 +94,6 @@ python scripts/demo_loop.py --device bridge --steps 120
 > 本仓库的设备侧数字目前是**待测**状态：跑测试的这台机器上屏幕读取授权是关闭的，
 > 所以 [docs/results.md](docs/results.md) §6 没有任何编造的数字。开授权后一条命令即可补齐。
 
-## 音游是另一个问题（`rhythm/`）
-
-射击是连续跟踪，音游是离散事件——按早按晚都只有一次机会。所以那边不用 PID，用**预测**：
-估出每个音符的命中时刻 `t_hit`，在 `t_hit - lead` 按下，`lead` 就是你实测的链路延迟。
-
-| 延迟 | 做补偿 | 不补 |
-|---|---|---|
-| 33 ms | 100% PERFECT | 80%（全 GREAT） |
-| 66 ms | 100% PERFECT | 50%（全 GOOD） |
-
-同样 66ms，差 50 个百分点：**射击里延迟是噪声，音游里（只要稳定）延迟是可被前馈掉的常量**，
-真正补不掉的是抖动（35ms 抖动 → 86.7%）。详见 [docs/rhythm.md](docs/rhythm.md)。
-
 ## 关于「压枪」本身
 
 压枪在这套代码里就是一个跟踪控制问题：
@@ -132,4 +109,6 @@ python scripts/demo_loop.py --device bridge --steps 120
 ## 许可与责任
 
 MIT。代码可用于你自己的靶场、训练器、赛事机器人、自动化测试。
+音游（Malody 4K/7K）那部分已经拆成独立仓库：
+[malody-autoplay-lab](https://github.com/lengqiu08/malody-autoplay-lab)。
 把它接到联机游戏上属于使用者自己的选择，风险与后果自负；作者不为此提供支持。
