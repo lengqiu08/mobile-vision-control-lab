@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>LVC 4K 靶场</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #0a0c11; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center;
+         font: 13px/1.5 system-ui, "PingFang SC", sans-serif; color: #cfd6e4; }
+  canvas { display: block; width: min(94vw, 420px); height: auto; border-radius: 14px;
+           box-shadow: 0 14px 44px #0009; touch-action: none; }
+  #hud { width: min(94vw, 420px); display: flex; justify-content: space-between;
+         margin-top: 10px; color: #8d97ab; font-variant-numeric: tabular-nums; }
+  #tip { margin-top: 8px; color: #66708a; font-size: 12px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="320" height="240"></canvas>
+<div id="hud"><span id="score">--</span><span id="combo">combo 0</span></div>
+<p id="tip">D F J K 或点按四条轨道 · 判定线在底部</p>
+<script>
+(() => {
+  const W = 320, H = 240, LANES = 4, JUDGE_Y = 208, NOTE_H = 14, SCROLL = 620;
+  const COLORS = ["#ffd166", "#ff8a5c", "#7adbff", "#c49bff"];
+  const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+  const scoreEl = document.getElementById("score"), comboEl = document.getElementById("combo");
+  const WIN = { PERFECT: 25, GREAT: 50, GOOD: 80, BAD: 110 };
+
+  // 与 rhythm/render.py 一致的确定性谱面：143 BPM 十六分网格
+  const BPM = 143, STEP = 60 / BPM / 4, START = 1.2, BARS = 8;
+  let seed = 3;
+  const rand = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const notes = [];
+  for (let i = 0; i < BARS * 16; i++) {
+    const t = START + i * STEP;
+    if (rand() > 0.55) continue;
+    const lane = Math.floor(rand() * LANES);
+    notes.push({ lane, t, hit: false });
+    if (i % 4 === 0 && rand() < 0.12) notes.push({ lane: (lane + 1 + Math.floor(rand() * 3)) % LANES, t, hit: false });
+  }
+  notes.sort((a, b) => a.t - b.t);
+
+  let t0 = performance.now(), judged = 0, weight = 0, combo = 0, maxCombo = 0;
+  const laneW = W / LANES;
+
+  function draw(t) {
+    ctx.fillStyle = "#0c0f16"; ctx.fillRect(0, 0, W, H);
+    for (let i = 1; i < LANES; i++) {
+      ctx.fillStyle = "#222736"; ctx.fillRect(i * laneW, 0, 1, H);
+    }
+    ctx.fillStyle = "#464e60"; ctx.fillRect(0, JUDGE_Y, W, 2);
+    for (let i = 0; i < LANES; i++) {
+      ctx.fillStyle = "#3a4052"; ctx.fillRect(i * laneW + 2, JUDGE_Y - 3, laneW - 4, 10);
+    }
+    for (const n of notes) {
+      if (n.hit) continue;
+      const bottom = JUDGE_Y + SCROLL * (t - n.t);
+      const top = bottom - NOTE_H;
+      if (bottom < 0 || top > H) continue;
+      ctx.fillStyle = COLORS[n.lane];
+      ctx.fillRect(n.lane * laneW + 2, Math.max(0, top), laneW - 4, Math.min(NOTE_H, bottom));
+    }
+    // 准星式的「已过线未判」提示
+    ctx.fillStyle = "#8d97ab";
+    ctx.font = "11px system-ui";
+    ctx.fillText(`${(weight / Math.max(1, judged) * 100).toFixed(1)}%`, 8, 16);
+  }
+
+  function press(lane) {
+    const t = (performance.now() - t0) / 1000;
+    let best = null, bd = Infinity;
+    for (const n of notes) {
+      if (n.hit || n.lane !== lane) continue;
+      const d = Math.abs(t - n.t);
+      if (d <= WIN.BAD / 1000 && d < bd) { bd = d; best = n; }
+    }
+    judged++;
+    if (!best) { combo = 0; flash("MISS", "#ff6b6b"); }
+    else {
+      best.hit = true;
+      const off = Math.abs(t - best.t) * 1000;
+      const g = off <= WIN.PERFECT ? "PERFECT" : off <= WIN.GREAT ? "GREAT" : off <= WIN.GOOD ? "GOOD" : "BAD";
+      weight += { PERFECT: 1, GREAT: .8, GOOD: .5, BAD: .2 }[g];
+      combo++; maxCombo = Math.max(maxCombo, combo);
+      flash(g, g === "PERFECT" ? "#7ae0a2" : g === "GREAT" ? "#ffd166" : "#ffab5c");
+    }
+    scoreEl.textContent = `${weight.toFixed(1)} / ${judged}`;
+    comboEl.textContent = `combo ${combo}`;
+  }
+
+  let flashT = 0, flashMsg = "", flashColor = "#fff";
+  function flash(msg, color) { flashMsg = msg; flashColor = color; flashT = performance.now(); }
+
+  function loop() {
+    const t = (performance.now() - t0) / 1000;
+    draw(t);
+    if (performance.now() - flashT < 220) {
+      ctx.fillStyle = flashColor; ctx.font = "bold 20px system-ui"; ctx.textAlign = "center";
+      ctx.fillText(flashMsg, W / 2, JUDGE_Y - 34); ctx.textAlign = "start";
+    }
+    requestAnimationFrame(loop);
+  }
+
+  const KEYS = { KeyD: 0, KeyF: 1, KeyJ: 2, KeyK: 3 };
+  addEventListener("keydown", e => { if (!e.repeat && KEYS[e.code] != null) press(KEYS[e.code]); });
+  cv.addEventListener("pointerdown", e => {
+    const r = cv.getBoundingClientRect();
+    press(Math.min(LANES - 1, Math.floor((e.clientX - r.left) / r.width * LANES)));
+  });
+
+  window.lvcRhythm = { get stats() { return { judged, weight, combo, notes: notes.length }; } };
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -23,3 +23,5 @@ jobs:
         run: python scripts/run_sim.py --json > /tmp/sim.json && python -c "import json;d=json.load(open('/tmp/sim.json'));print(d['instability'])"
       - name: 闭环冒烟
         run: python scripts/demo_loop.py --steps 120
+      - name: 音游冒烟
+        run: python scripts/demo_rhythm.py --json > /tmp/rhythm.json && python -c "import json;d=json.load(open('/tmp/rhythm.json'));print(d['baseline'])"
