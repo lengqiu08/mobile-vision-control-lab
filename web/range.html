@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>LVC 自建靶场</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #0b0d12; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center;
+         font: 14px/1.5 system-ui, "PingFang SC", sans-serif; color: #cfd6e4; }
+  #wrap { position: relative; }
+  canvas { display: block; width: min(92vw, 640px); height: auto; border-radius: 12px;
+           box-shadow: 0 12px 40px #0008; touch-action: none; }
+  #hud { position: absolute; inset: auto 12px 10px 12px; display: flex;
+         justify-content: space-between; font-variant-numeric: tabular-nums; pointer-events: none; }
+  #tip { margin-top: 12px; color: #7f8a9e; font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c" width="320" height="180"></canvas>
+  <div id="hud"><span id="score">0 / 0</span><span id="rate">--</span></div>
+</div>
+<p id="tip">点/触摸目标即开火 · 这是本仓库自己的靶场，用来验证检测与注入链路</p>
+<script>
+(() => {
+  const W = 320, H = 180, R = 9;
+  const BG = "#101218", GRID = "#1c202a", BODY = "#f25c28", CORE = "#ffebdc", RING = "#ffaa5a";
+  const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+  const scoreEl = document.getElementById("score"), rateEl = document.getElementById("rate");
+
+  // 与 lvc/range.py 使用同一套颜色与半径，检测器两边通用
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const targets = Array.from({ length: 3 }, () => ({
+    x: rnd(30, W - 30), y: rnd(28, H - 28),
+    vx: (Math.random() < .5 ? -1 : 1) * rnd(18, 46),
+    vy: (Math.random() < .5 ? -1 : 1) * rnd(12, 34),
+  }));
+  let shots = 0, hits = 0, last = performance.now();
+
+  function step(t) {
+    const dt = Math.min(0.05, (t - last) / 1000); last = t;
+    for (const o of targets) {
+      o.x += o.vx * dt; o.y += o.vy * dt;
+      if (o.x < R || o.x > W - R) { o.vx *= -1; o.x = Math.min(Math.max(o.x, R), W - R); }
+      if (o.y < R || o.y > H - R) { o.vy *= -1; o.y = Math.min(Math.max(o.y, R), H - R); }
+    }
+    draw();
+    requestAnimationFrame(step);
+  }
+
+  function draw() {
+    ctx.fillStyle = BG; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = GRID; ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 20) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = 0; y < H; y += 20) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    for (const o of targets) {
+      ctx.beginPath(); ctx.arc(o.x, o.y, R + 2.5, 0, 7); ctx.fillStyle = RING; ctx.fill();
+      ctx.beginPath(); ctx.arc(o.x, o.y, R, 0, 7); ctx.fillStyle = BODY; ctx.fill();
+      ctx.beginPath(); ctx.arc(o.x, o.y, R * .45, 0, 7); ctx.fillStyle = CORE; ctx.fill();
+    }
+    // 准星
+    ctx.strokeStyle = "#c8d2e1"; ctx.beginPath();
+    ctx.moveTo(W / 2 - 10, H / 2); ctx.lineTo(W / 2 - 2, H / 2);
+    ctx.moveTo(W / 2 + 2, H / 2); ctx.lineTo(W / 2 + 10, H / 2);
+    ctx.moveTo(W / 2, H / 2 - 10); ctx.lineTo(W / 2, H / 2 - 2);
+    ctx.moveTo(W / 2, H / 2 + 2); ctx.lineTo(W / 2, H / 2 + 10);
+    ctx.stroke();
+  }
+
+  function fire(ev) {
+    const r = cv.getBoundingClientRect();
+    const x = (ev.clientX - r.left) / r.width * W;
+    const y = (ev.clientY - r.top) / r.height * H;
+    shots++;
+    let best = null, bd = Infinity;
+    for (const o of targets) {
+      const d = Math.hypot(o.x - x, o.y - y);
+      if (d <= R + 2 && d < bd) { bd = d; best = o; }
+    }
+    if (best) { hits++; best.x = rnd(30, W - 30); best.y = rnd(28, H - 28); }
+    scoreEl.textContent = `${hits} / ${shots}`;
+    rateEl.textContent = shots ? `${(hits / shots * 100).toFixed(0)}%` : "--";
+  }
+
+  cv.addEventListener("pointerdown", fire);
+
+  // 给外部脚本/调试用：只读快照，不参与判定
+  window.lvcRange = {
+    get targets() { return targets.map(o => ({ x: o.x, y: o.y, r: R })); },
+    get stats() { return { shots, hits }; },
+  };
+
+  requestAnimationFrame(step);
+})();
+</script>
+</body>
+</html>

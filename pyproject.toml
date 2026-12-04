@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mobile-vision-control-lab"
+version = "0.1.0"
+description = "YOLO 视觉检测 + shell uid 2000 输入注入的闭环实验台：延迟基准、压枪控制算法与自建靶场"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "lengqiu08" }]
+keywords = ["yolo", "android", "automation", "control", "latency", "benchmark"]
+dependencies = []
+
+[project.optional-dependencies]
+yolo = ["numpy>=1.24", "onnxruntime>=1.16"]
+
+[tool.setuptools]
+packages = ["lvc"]
